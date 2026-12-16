@@ -1,0 +1,29 @@
+{
+  "role_access": {
+    "1538053708292690041": {
+      "allowed_actions": {
+        "ban": false,
+        "chat": true,
+        "dm_user": false,
+        "kick": false,
+        "manage_channels": false,
+        "manage_roles": false,
+        "purge": false,
+        "send_message": false,
+        "timeout": false,
+        "warn": false,
+        "webhooks": false
+      },
+      "cooldown_seconds": 5,
+      "enabled": true
+    }
+  },
+  "url_guard": {
+    "allowed_role_ids": [
+      "1489575413972865024",
+      "1581677783376068660"
+    ],
+    "apply_to_owner": false,
+    "enabled": true
+  }
+}

@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+bot_memory.json
+dm_logs.json
+url_strikes.json
+channel_mirrors.json
+dm_routes.json
