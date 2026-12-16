@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -140,18 +140,21 @@ class UrlGuard(commands.Cog):
                 )
             elif strikes == 3:
                 await message.channel.send(
-                    f"🚨 {message.author.mention} — **Last Warning (3/4):** One more link today will result in an automatic ban."
+                    f"🚨 {message.author.mention} — **Last Warning (3/4):** One more link today will result in an automatic 1-day timeout."
                 )
             else:
                 if isinstance(message.author, discord.Member) and message.author.id != config.OWNER_ID:
                     try:
-                        await message.author.ban(reason="Auto-ban: Posted disallowed URLs 4 times in one day", delete_message_days=0)
+                        await message.author.timeout(
+                            timedelta(days=1),
+                            reason="Auto-timeout: Posted disallowed URLs 4 times in one day",
+                        )
                         await message.channel.send(
-                            f"🔨 **{message.author.display_name}** has been banned for repeatedly posting disallowed URLs (4/4)."
+                            f"🔇 **{message.author.display_name}** has been timed out for **1 day** for repeatedly posting disallowed URLs (4/4)."
                         )
                     except discord.Forbidden:
                         await message.channel.send(
-                            f"⚠️ {message.author.mention} reached 4/4 URL strikes, but I lack `Ban Members` permission."
+                            f"⚠️ {message.author.mention} reached 4/4 URL strikes, but I lack `Moderate Members` permission."
                         )
         except discord.HTTPException:
             pass
