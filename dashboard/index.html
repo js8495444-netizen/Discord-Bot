@@ -117,6 +117,27 @@
   }
   .perm-box:hover { border-color: var(--accent); }
 
+  /* Tag Chip Input */
+  .tag-wrap {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    align-items: center; min-height: 44px; margin-top: 4px; margin-bottom: 10px;
+  }
+  .tag-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18); }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(99, 102, 241, 0.18); color: #c7d2fe; border: 1px solid rgba(99, 102, 241, 0.4);
+    padding: 4px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+  }
+  .tag-chip button {
+    background: none; border: none; color: #fca5a5; cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0; font-weight: 700;
+  }
+  .tag-input {
+    border: none !important; background: transparent !important; box-shadow: none !important;
+    outline: none; flex: 1; min-width: 140px; padding: 4px !important; margin: 0 !important;
+  }
+
   /* Table */
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -314,15 +335,50 @@
 
           <!-- 4. Auto URL Guard (Default ON) -->
           <div class="toggle-row">
-            <div><strong>4. Auto URL Guard (Default ON)</strong><div class="muted">Deletes disallowed links (startup today scan + live 1/2/3/4 Ban escalation).</div></div>
+            <div><strong>4. Auto URL Guard (Default ON)</strong><div class="muted">Deletes disallowed links (startup today scan + live 1/2/3/4 timeout escalation).</div></div>
             <label class="toggle"><input type="checkbox" id="afUgEnabled" onchange="toggleOpts('afUgEnabled','afUgOpts')" /><span class="slider"></span></label>
           </div>
-          <div id="afUgOpts" style="display:none;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+          <div id="afUgOpts" style="display:none;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
             <div class="toggle-row" style="margin-bottom:0;">
               <div><strong>Apply URL Filter to Owner</strong><div class="muted">Keep OFF so you can always post links freely.</div></div>
               <label class="toggle"><input type="checkbox" id="afUgOwner" /><span class="slider"></span></label>
             </div>
             <p class="muted" style="margin-top:8px;">Manage Allowed Roles &amp; Users in the <strong>🔗 URL Guard</strong> tab or via <code>/url</code> &amp; <code>/unurl</code>.</p>
+          </div>
+
+          <!-- 5. Webhook Word Filter -->
+          <div class="toggle-row">
+            <div><strong>5. Webhook Word Filter</strong><div class="muted">Deletes messages with banned words and reposts them censored (<code>###</code>) via Webhook as the user.</div></div>
+            <label class="toggle"><input type="checkbox" id="wfEnabled" onchange="toggleOpts('wfEnabled','wfOpts')" /><span class="slider"></span></label>
+          </div>
+          <div id="wfOpts" style="display:none;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
+            <label class="muted">Filter Words (type word &amp; press <strong>Enter</strong> to tag)</label>
+            <div class="tag-wrap" onclick="document.getElementById('wfTagInput').focus()">
+              <div id="wfTagList" style="display:contents;"></div>
+              <input type="text" id="wfTagInput" class="tag-input" placeholder="Type word + Enter..." onkeydown="handleTagKey(event, 'wf')" />
+            </div>
+            <label class="muted">Allowed Roles (bypass word filter)</label>
+            <div id="wfRoles" class="perms-grid" style="margin-top:6px;"></div>
+          </div>
+
+          <!-- 6. Smart Username / Nickname Guard -->
+          <div class="toggle-row">
+            <div><strong>6. Smart Username / Nickname Guard</strong><div class="muted">Realtime check on join &amp; name change: DMs warning first, then timeouts if not removed.</div></div>
+            <label class="toggle"><input type="checkbox" id="ngEnabled" onchange="toggleOpts('ngEnabled','ngOpts')" /><span class="slider"></span></label>
+          </div>
+          <div id="ngOpts" style="display:none;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+            <div style="display:grid;grid-template-columns:1fr 160px;gap:10px;margin-bottom:10px;">
+              <div>
+                <label class="muted">Blocked Names (type e.g. <code>NTH</code> &amp; press <strong>Enter</strong> to tag)</label>
+                <div class="tag-wrap" onclick="document.getElementById('ngTagInput').focus()">
+                  <div id="ngTagList" style="display:contents;"></div>
+                  <input type="text" id="ngTagInput" class="tag-input" placeholder="Type name + Enter..." onkeydown="handleTagKey(event, 'ng')" />
+                </div>
+              </div>
+              <div><label class="muted">Timeout (Minutes)</label><input type="number" id="ngMin" min="1" value="10" style="margin-top:4px;" /></div>
+            </div>
+            <label class="muted">Allowed Roles (can use these names)</label>
+            <div id="ngRoles" class="perms-grid" style="margin-top:6px;"></div>
           </div>
         </div>
       </section>
@@ -555,6 +611,49 @@ async function persistDashboardConfig(msg) {
   showToast(msg);
 }
 
+let WF_TAGS = [];
+let NG_TAGS = [];
+
+function renderTags(kind) {
+  const arr = kind === 'wf' ? WF_TAGS : NG_TAGS;
+  const box = document.getElementById(kind === 'wf' ? 'wfTagList' : 'ngTagList');
+  box.innerHTML = '';
+  arr.forEach((word, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    chip.innerHTML = `<span>${word.replace(/</g, '&lt;')}</span><button type="button" onclick="removeTag('${kind}', ${idx})">&times;</button>`;
+    box.appendChild(chip);
+  });
+}
+
+function addTag(kind, raw) {
+  const arr = kind === 'wf' ? WF_TAGS : NG_TAGS;
+  raw.split(',').map(s => s.trim()).filter(Boolean).forEach(w => {
+    if (!arr.some(x => x.toLowerCase() === w.toLowerCase())) arr.push(w);
+  });
+  renderTags(kind);
+}
+
+function removeTag(kind, idx) {
+  const arr = kind === 'wf' ? WF_TAGS : NG_TAGS;
+  arr.splice(idx, 1);
+  renderTags(kind);
+}
+
+function handleTagKey(e, kind) {
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const val = e.target.value.trim();
+    if (val) {
+      addTag(kind, val);
+      e.target.value = '';
+    }
+  } else if (e.key === 'Backspace' && !e.target.value) {
+    const arr = kind === 'wf' ? WF_TAGS : NG_TAGS;
+    if (arr.length) { arr.pop(); renderTags(kind); }
+  }
+}
+
 function toggleOpts(chkId, boxId) {
   const on = document.getElementById(chkId).checked;
   document.getElementById(boxId).style.display = on ? 'block' : 'none';
@@ -599,9 +698,41 @@ function renderAutoFeatures() {
   document.getElementById('afUgEnabled').checked = ug.enabled !== false;
   document.getElementById('afUgOwner').checked = !!ug.apply_to_owner;
   toggleOpts('afUgEnabled', 'afUgOpts');
+
+  const fillRoleChecks = (boxId, attr, selectedIds) => {
+    const box = document.getElementById(boxId);
+    box.innerHTML = '';
+    const set = new Set((selectedIds || []).map(String));
+    roles.forEach(r => {
+      const lbl = document.createElement('label');
+      lbl.className = 'perm-box';
+      lbl.innerHTML = `<input type="checkbox" ${attr}="${r.id}" ${set.has(r.id) ? 'checked' : ''} /> <span>@${r.name}</span>`;
+      box.appendChild(lbl);
+    });
+  };
+
+  const wf = cfg.word_filter || {};
+  document.getElementById('wfEnabled').checked = !!wf.enabled;
+  WF_TAGS = [...(wf.words || [])];
+  renderTags('wf');
+  fillRoleChecks('wfRoles', 'data-wf-role', wf.allowed_role_ids);
+  toggleOpts('wfEnabled', 'wfOpts');
+
+  const ng = cfg.username_guard || {};
+  document.getElementById('ngEnabled').checked = !!ng.enabled;
+  NG_TAGS = [...(ng.blocked_names || [])];
+  renderTags('ng');
+  document.getElementById('ngMin').value = ng.timeout_minutes ?? 10;
+  fillRoleChecks('ngRoles', 'data-ng-role', ng.allowed_role_ids);
+  toggleOpts('ngEnabled', 'ngOpts');
 }
 
 async function saveAutoFeatures() {
+  const wfPending = document.getElementById('wfTagInput').value.trim();
+  if (wfPending) { addTag('wf', wfPending); document.getElementById('wfTagInput').value = ''; }
+  const ngPending = document.getElementById('ngTagInput').value.trim();
+  if (ngPending) { addTag('ng', ngPending); document.getElementById('ngTagInput').value = ''; }
+
   STATE.dashboard_config.anti_spam = {
     enabled: document.getElementById('asEnabled').checked,
     max_messages: Math.max(3, parseInt(document.getElementById('asMax').value || '5', 10)),
@@ -622,6 +753,24 @@ async function saveAutoFeatures() {
   STATE.dashboard_config.url_guard.apply_to_owner = document.getElementById('afUgOwner').checked;
   document.getElementById('ugEnabled').checked = STATE.dashboard_config.url_guard.enabled;
   document.getElementById('ugOwner').checked = STATE.dashboard_config.url_guard.apply_to_owner;
+
+  const wfRoles = [];
+  document.querySelectorAll('[data-wf-role]').forEach(el => { if (el.checked) wfRoles.push(el.dataset.wfRole); });
+  STATE.dashboard_config.word_filter = {
+    enabled: document.getElementById('wfEnabled').checked,
+    words: [...WF_TAGS],
+    allowed_role_ids: wfRoles,
+  };
+
+  const ngRoles = [];
+  document.querySelectorAll('[data-ng-role]').forEach(el => { if (el.checked) ngRoles.push(el.dataset.ngRole); });
+  STATE.dashboard_config.username_guard = {
+    enabled: document.getElementById('ngEnabled').checked,
+    blocked_names: [...NG_TAGS],
+    timeout_minutes: Math.max(1, parseInt(document.getElementById('ngMin').value || '10', 10)),
+    allowed_role_ids: ngRoles,
+  };
+
   await persistDashboardConfig('Auto Features saved to Firebase!');
 }
 
